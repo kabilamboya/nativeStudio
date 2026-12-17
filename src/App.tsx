@@ -1,0 +1,144 @@
+import { useMemo, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BedDouble, Check, ChevronDown, Heart, MapPin, Menu, Ruler, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { properties, type Property, type PropertyCategory } from './data/properties'
+
+const categories: Array<'All homes' | PropertyCategory> = ['All homes', 'For rent', 'For sale', 'Airbnb', 'Apartment', 'Land']
+
+function Header() {
+  const [menuOpen, setMenuOpen] = useState(false)
+  return (
+    <header className="site-header">
+      <div className="header-inner wrap">
+        <Link className="brand" to="/" aria-label="Native Studio home"><span className="brand-mark">n.</span><span>Native<span className="brand-light"> Studio</span></span></Link>
+        <button className="menu-toggle" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
+        <nav className={menuOpen ? 'main-nav is-open' : 'main-nav'}>
+          <NavLink to="/#discover" onClick={() => setMenuOpen(false)}>Buy</NavLink>
+          <NavLink to="/#discover" onClick={() => setMenuOpen(false)}>Rent</NavLink>
+          <NavLink to="/#stays" onClick={() => setMenuOpen(false)}>Short stays</NavLink>
+          <NavLink to="/#services" onClick={() => setMenuOpen(false)}>Our services</NavLink>
+        </nav>
+        <a className="header-contact" href="mailto:hello@nativestudio.example">Let’s talk <ArrowUpRight size={15} /></a>
+      </div>
+    </header>
+  )
+}
+
+function PropertyCard({ property }: { property: Property }) {
+  const [saved, setSaved] = useState(false)
+  return (
+    <article className="property-card">
+      <Link to={`/property/${property.id}`} className="card-image-link" aria-label={`View ${property.title}`}>
+        <img className="card-image" src={property.image} alt={`${property.title} in ${property.location}`} loading="lazy" />
+        {property.tag && <span className="image-tag">{property.tag}</span>}
+      </Link>
+      <button className={`save-button ${saved ? 'is-saved' : ''}`} aria-label={saved ? 'Remove from saved properties' : 'Save property'} onClick={() => setSaved(!saved)}><Heart size={17} fill={saved ? 'currentColor' : 'none'} /></button>
+      <div className="card-copy">
+        <div className="card-eyebrow"><span>{property.category}</span><span>{property.location}</span></div>
+        <div className="card-title-row"><Link to={`/property/${property.id}`}><h3>{property.title}</h3></Link><ArrowUpRight size={18} className="card-arrow" /></div>
+        <div className="card-meta">
+          {property.beds && <span><BedDouble size={15} /> {property.beds} beds</span>}
+          {property.baths && <span>{property.baths} baths</span>}
+          <span><Ruler size={14} /> {property.area}</span>
+        </div>
+        <div className="card-price"><strong>{property.price}</strong><span>{property.priceNote}</span></div>
+      </div>
+    </article>
+  )
+}
+
+function HomePage() {
+  const [activeCategory, setActiveCategory] = useState<(typeof categories)[number]>('All homes')
+  const [query, setQuery] = useState('')
+  const [location, setLocation] = useState('')
+  const visibleProperties = useMemo(() => properties.filter((property) => {
+    const matchesCategory = activeCategory === 'All homes' || property.category === activeCategory
+    const haystack = `${property.title} ${property.location} ${property.description}`.toLowerCase()
+    return matchesCategory && (!query || haystack.includes(query.toLowerCase())) && (!location || property.location.toLowerCase().includes(location.toLowerCase()))
+  }), [activeCategory, query, location])
+  const scrollToListings = () => document.getElementById('discover')?.scrollIntoView({ behavior: 'smooth' })
+
+  return <>
+    <main>
+      <section className="hero">
+        <img className="hero-photo" src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=2200&q=90" alt="Modern sunlit home surrounded by greenery" />
+        <div className="hero-shade" />
+        <div className="hero-content wrap">
+          <div className="hero-kicker"><span className="kicker-line" />A more considered way home</div>
+          <h1>Find a place<br />to <em>belong.</em></h1>
+          <p>Thoughtful homes, memorable stays, and the people who help you find them.</p>
+          <button className="button button-light" onClick={scrollToListings}>Explore our homes <ArrowDown size={16} /></button>
+          <div className="hero-caption"><span>01 / 04</span><span>Homes with a point of view</span></div>
+        </div>
+        <div className="hero-side-note">Los Angeles & beyond <span>—</span> Curated with care</div>
+      </section>
+
+      <section className="search-section wrap" aria-label="Search properties">
+        <div className="search-label"><Sparkles size={16} /> Find your next chapter</div>
+        <div className="search-bar">
+          <label className="search-field"><span>What are you looking for?</span><select aria-label="Property type" value={activeCategory} onChange={(event) => setActiveCategory(event.target.value as typeof activeCategory)}>{categories.map((category) => <option key={category}>{category}</option>)}</select><ChevronDown size={16} /></label>
+          <label className="search-field location-field"><span>Where?</span><input aria-label="Location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="City, neighborhood, or ZIP" /><MapPin size={16} /></label>
+          <label className="search-field keyword-field"><span>Search keyword</span><input aria-label="Search keyword" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. garden, ocean view" /><Search size={16} /></label>
+          <button className="search-submit" onClick={scrollToListings} aria-label="Show matching properties"><Search size={19} /></button>
+        </div>
+      </section>
+
+      <section className="listings-section wrap" id="discover">
+        <div className="section-heading">
+          <div><p className="eyebrow">A home for every chapter</p><h2>Find your <em>kind</em> of place.</h2></div>
+          <p className="section-note">From a weekend away to somewhere to put down roots, the right place changes everything.</p>
+        </div>
+        <div className="category-row" role="group" aria-label="Filter properties by category">
+          {categories.map((category) => <button key={category} className={`category-pill ${activeCategory === category ? 'active' : ''}`} onClick={() => setActiveCategory(category)}>{category}</button>)}
+          <span className="results-count">{visibleProperties.length} thoughtfully chosen places</span>
+        </div>
+        {visibleProperties.length ? <div className="property-grid">{visibleProperties.map((property) => <PropertyCard key={property.id} property={property} />)}</div> : <div className="empty-state"><Search size={24} /><h3>No places found just yet</h3><p>Try another neighborhood or search term.</p><button className="text-button" onClick={() => { setQuery(''); setLocation(''); setActiveCategory('All homes') }}>Clear filters <ArrowRight size={15} /></button></div>}
+        <div className="center-action"><button className="button button-outline" onClick={() => { setActiveCategory('All homes'); setQuery(''); setLocation('') }}>View all properties <ArrowRight size={16} /></button></div>
+      </section>
+
+      <section className="stay-banner" id="stays">
+        <div className="stay-image-wrap"><img src="https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=1400&q=85" alt="Warm, design-led living room in a short-stay home" loading="lazy" /><span className="stay-stamp">A little<br />away goes<br /><em>a long way.</em></span></div>
+        <div className="stay-copy"><p className="eyebrow">Stay awhile</p><h2>Some places<br />stay with <em>you.</em></h2><p>Small-batch stays with soul. Find the perfect backdrop for a long weekend, a change of scene, or absolutely nothing at all.</p><Link className="text-button" to="/property/casa-luna">Explore our stays <ArrowRight size={16} /></Link><div className="stay-footnote">A collection of homes we’d book ourselves.</div></div>
+      </section>
+
+      <section className="services-section wrap" id="services">
+        <div className="section-heading services-heading"><div><p className="eyebrow">Here for the whole journey</p><h2>Good people.<br /><em>Good places.</em></h2></div><p className="section-note">Real estate is personal. So is the way we work—with thoughtful guidance, local knowledge, and care at every step.</p></div>
+        <div className="service-grid">
+          <article className="service-item"><span className="service-number">01</span><div className="service-icon"><ArrowUpRight /></div><h3>Buy & sell</h3><p>Clear advice, thoughtful marketing, and a steady hand from first conversation to final keys.</p><a href="mailto:hello@nativestudio.example">Make a move <ArrowRight size={14} /></a></article>
+          <article className="service-item"><span className="service-number">02</span><div className="service-icon"><ShieldCheck /></div><h3>Rent & manage</h3><p>Good matches matter. We bring homeowners and renters together for a better kind of tenancy.</p><a href="mailto:hello@nativestudio.example">Find a rental <ArrowRight size={14} /></a></article>
+          <article className="service-item"><span className="service-number">03</span><div className="service-icon"><Sparkles /></div><h3>Stay & explore</h3><p>Independent homes with all the details considered—so you can settle in and switch off.</p><a href="#stays">Plan a stay <ArrowRight size={14} /></a></article>
+        </div>
+      </section>
+
+      <section className="newsletter"><div className="newsletter-inner wrap"><div><p className="eyebrow">Notes from the neighborhood</p><h2>A good thing, <em>now and then.</em></h2><p>New listings, favorite local spots, and a little inspiration for wherever you’re headed.</p></div><form className="newsletter-form" onSubmit={(event) => { event.preventDefault(); window.alert('Thanks for joining us. This demo form is not connected to a mailing list yet.') }}><label className="sr-only" htmlFor="email">Your email address</label><input id="email" type="email" placeholder="Your email address" required /><button type="submit" aria-label="Subscribe"><ArrowRight /></button></form></div></section>
+    </main>
+    <Footer />
+  </>
+}
+
+function PropertyDetail() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const property = properties.find((item) => item.id === id)
+  if (!property) return <main className="not-found wrap"><p className="eyebrow">A little off the map</p><h1>We can’t find that place.</h1><Link className="button button-dark" to="/">Back to homes <ArrowLeft size={16} /></Link></main>
+  return <>
+    <main className="detail-page wrap">
+      <button className="back-link" onClick={() => navigate(-1)}><ArrowLeft size={16} /> Back to places</button>
+      <div className="detail-heading"><div><p className="eyebrow">{property.category} <span>·</span> {property.location}</p><h1>{property.title}</h1></div><div className="detail-price"><strong>{property.price}</strong><span>{property.priceNote}</span></div></div>
+      <div className="detail-gallery"><img src={property.gallery[0]} alt={`${property.title}, main view`} /><div>{property.gallery.slice(1).map((image, index) => <img key={image} src={image} alt={`${property.title}, view ${index + 2}`} />)}</div></div>
+      <div className="detail-layout"><section className="detail-main"><div className="detail-stats">{property.beds && <span><BedDouble /> {property.beds} bedrooms</span>}{property.baths && <span>{property.baths} bathrooms</span>}<span><Ruler /> {property.area}</span><span><MapPin /> {property.location}</span></div><h2>A place to make your own.</h2><p className="detail-description">{property.description}</p><h3>What makes it special</h3><div className="feature-grid">{property.features.map((feature) => <span key={feature}><Check size={16} /> {feature}</span>)}</div><div className="detail-note"><ShieldCheck /><p><strong>A little more peace of mind.</strong><br />Every listing is personally reviewed by our local team.</p></div></section>
+        <aside className="contact-card"><p className="eyebrow">Interested in this place?</p><h3>Let’s make it<br /><em>happen.</em></h3><p>Ask us a question, book a viewing, or simply tell us what you’re looking for.</p><a className="button button-dark full-button" href={`mailto:hello@nativestudio.example?subject=${encodeURIComponent(`I'm interested in ${property.title}`)}`}>Enquire about this place <ArrowUpRight size={16} /></a><span className="contact-phone">Or call us <a href="tel:+13105550142">(310) 555-0142</a></span></aside>
+      </div>
+      <section className="related-section"><div className="related-title"><div><p className="eyebrow">Keep looking</p><h2>More places to <em>love.</em></h2></div><Link className="text-button" to="/#discover">See all homes <ArrowRight size={15} /></Link></div><div className="property-grid related-grid">{properties.filter((item) => item.id !== property.id).slice(0, 3).map((item) => <PropertyCard key={item.id} property={item} />)}</div></section>
+    </main>
+    <Footer />
+  </>
+}
+
+function Footer() {
+  return <footer className="site-footer"><div className="footer-main wrap"><div className="footer-brand-block"><Link className="brand footer-brand" to="/"><span className="brand-mark">n.</span><span>Native<span className="brand-light"> Studio</span></span></Link><p>Good homes. Good people.<br />A little more feeling.</p></div><div className="footer-column"><span>Explore</span><Link to="/#discover">Homes for sale</Link><Link to="/#discover">Homes for rent</Link><Link to="/#stays">Short stays</Link><Link to="/#discover">Land & lots</Link></div><div className="footer-column"><span>Say hello</span><a href="mailto:hello@nativestudio.example">hello@nativestudio.example</a><a href="tel:+13105550142">(310) 555-0142</a><p>Los Angeles, California</p></div><div className="footer-motto">Find a place<br />to <em>belong.</em><ArrowUpRight /></div></div><div className="footer-bottom wrap"><span>© 2025 Native Studio. Real estate, with feeling.</span><span>Made for finding your place.</span></div></footer>
+}
+
+export default function App() {
+  return <><Header /><Routes><Route path="/" element={<HomePage />} /><Route path="/property/:id" element={<PropertyDetail />} /><Route path="*" element={<HomePage />} /></Routes></>
+}
