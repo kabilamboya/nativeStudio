@@ -1,23 +1,52 @@
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BedDouble, Check, ChevronDown, Heart, MapPin, Menu, Ruler, Search, ShieldCheck, Sparkles, X } from 'lucide-react'
-import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { properties, type Property, type PropertyCategory } from './data/properties'
 
 const categories: Array<'All homes' | PropertyCategory> = ['All homes', 'For rent', 'For sale', 'Airbnb', 'Apartment', 'Land']
+const SavedPropertiesContext = createContext<{ savedIds: string[]; toggleSaved: (id: string) => void }>({ savedIds: [], toggleSaved: () => undefined })
+
+function ScrollToHash() {
+  const { pathname, search, hash } = useLocation()
+
+  useEffect(() => {
+    if (!hash) return
+
+    const targetId = decodeURIComponent(hash.slice(1))
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+
+    return () => window.cancelAnimationFrame(frame)
+  }, [pathname, search, hash])
+
+  return null
+}
+
+function readSavedProperties(): string[] {
+  try {
+    const saved = window.localStorage.getItem('native-studio-saved-properties')
+    return saved ? JSON.parse(saved) as string[] : []
+  } catch {
+    return []
+  }
+}
 
 function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const { savedIds } = useContext(SavedPropertiesContext)
   return (
     <header className="site-header">
       <div className="header-inner wrap">
         <Link className="brand" to="/" aria-label="Native Studio home"><span className="brand-mark">n.</span><span>Native<span className="brand-light"> Studio</span></span></Link>
         <button className="menu-toggle" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
         <nav className={menuOpen ? 'main-nav is-open' : 'main-nav'}>
-          <NavLink to="/#discover" onClick={() => setMenuOpen(false)}>Buy</NavLink>
-          <NavLink to="/#discover" onClick={() => setMenuOpen(false)}>Rent</NavLink>
-          <NavLink to="/#stays" onClick={() => setMenuOpen(false)}>Short stays</NavLink>
+          <NavLink to="/?category=For%20sale#discover" onClick={() => setMenuOpen(false)}>Buy</NavLink>
+          <NavLink to="/?category=For%20rent#discover" onClick={() => setMenuOpen(false)}>Rent</NavLink>
+          <NavLink to="/?category=Airbnb#discover" onClick={() => setMenuOpen(false)}>Short stays</NavLink>
           <NavLink to="/#services" onClick={() => setMenuOpen(false)}>Our services</NavLink>
         </nav>
+        <Link className="saved-link" to="/?saved=1#discover" aria-label={`${savedIds.length} saved properties`}>Saved <Heart size={14} /> <span>{savedIds.length}</span></Link>
         <a className="header-contact" href="mailto:hello@nativestudio.example">Let’s talk <ArrowUpRight size={15} /></a>
       </div>
     </header>
@@ -25,14 +54,15 @@ function Header() {
 }
 
 function PropertyCard({ property }: { property: Property }) {
-  const [saved, setSaved] = useState(false)
+  const { savedIds, toggleSaved } = useContext(SavedPropertiesContext)
+  const saved = savedIds.includes(property.id)
   return (
     <article className="property-card">
       <Link to={`/property/${property.id}`} className="card-image-link" aria-label={`View ${property.title}`}>
         <img className="card-image" src={property.image} alt={`${property.title} in ${property.location}`} loading="lazy" />
         {property.tag && <span className="image-tag">{property.tag}</span>}
       </Link>
-      <button className={`save-button ${saved ? 'is-saved' : ''}`} aria-label={saved ? 'Remove from saved properties' : 'Save property'} onClick={() => setSaved(!saved)}><Heart size={17} fill={saved ? 'currentColor' : 'none'} /></button>
+      <button className={`save-button ${saved ? 'is-saved' : ''}`} aria-label={saved ? 'Remove from saved properties' : 'Save property'} aria-pressed={saved} onClick={() => toggleSaved(property.id)}><Heart size={17} fill={saved ? 'currentColor' : 'none'} /></button>
       <div className="card-copy">
         <div className="card-eyebrow"><span>{property.category}</span><span>{property.location}</span></div>
         <div className="card-title-row"><Link to={`/property/${property.id}`}><h3>{property.title}</h3></Link><ArrowUpRight size={18} className="card-arrow" /></div>
@@ -48,14 +78,20 @@ function PropertyCard({ property }: { property: Property }) {
 }
 
 function HomePage() {
-  const [activeCategory, setActiveCategory] = useState<(typeof categories)[number]>('All homes')
+  const { savedIds } = useContext(SavedPropertiesContext)
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const requestedCategory = categories.find((category) => category === searchParams.get('category')) ?? 'All homes'
+  const showingSaved = searchParams.get('saved') === '1'
+  const [activeCategory, setActiveCategory] = useState<(typeof categories)[number]>(requestedCategory)
   const [query, setQuery] = useState('')
   const [location, setLocation] = useState('')
+  useEffect(() => setActiveCategory(requestedCategory), [requestedCategory])
   const visibleProperties = useMemo(() => properties.filter((property) => {
     const matchesCategory = activeCategory === 'All homes' || property.category === activeCategory
     const haystack = `${property.title} ${property.location} ${property.description}`.toLowerCase()
-    return matchesCategory && (!query || haystack.includes(query.toLowerCase())) && (!location || property.location.toLowerCase().includes(location.toLowerCase()))
-  }), [activeCategory, query, location])
+    return matchesCategory && (!showingSaved || savedIds.includes(property.id)) && (!query || haystack.includes(query.toLowerCase())) && (!location || property.location.toLowerCase().includes(location.toLowerCase()))
+  }), [activeCategory, query, location, showingSaved, savedIds])
   const scrollToListings = () => document.getElementById('discover')?.scrollIntoView({ behavior: 'smooth' })
 
   return <>
@@ -85,15 +121,15 @@ function HomePage() {
 
       <section className="listings-section wrap" id="discover">
         <div className="section-heading">
-          <div><p className="eyebrow">A home for every chapter</p><h2>Find your <em>kind</em> of place.</h2></div>
+          <div><p className="eyebrow">A home for every chapter</p><h2>{showingSaved ? <>Your saved <em>places.</em></> : <>Find your <em>kind</em> of place.</>}</h2></div>
           <p className="section-note">From a weekend away to somewhere to put down roots, the right place changes everything.</p>
         </div>
         <div className="category-row" role="group" aria-label="Filter properties by category">
           {categories.map((category) => <button key={category} className={`category-pill ${activeCategory === category ? 'active' : ''}`} onClick={() => setActiveCategory(category)}>{category}</button>)}
           <span className="results-count">{visibleProperties.length} thoughtfully chosen places</span>
         </div>
-        {visibleProperties.length ? <div className="property-grid">{visibleProperties.map((property) => <PropertyCard key={property.id} property={property} />)}</div> : <div className="empty-state"><Search size={24} /><h3>No places found just yet</h3><p>Try another neighborhood or search term.</p><button className="text-button" onClick={() => { setQuery(''); setLocation(''); setActiveCategory('All homes') }}>Clear filters <ArrowRight size={15} /></button></div>}
-        <div className="center-action"><button className="button button-outline" onClick={() => { setActiveCategory('All homes'); setQuery(''); setLocation('') }}>View all properties <ArrowRight size={16} /></button></div>
+        {visibleProperties.length ? <div className="property-grid">{visibleProperties.map((property) => <PropertyCard key={property.id} property={property} />)}</div> : <div className="empty-state"><Search size={24} /><h3>{showingSaved ? 'No saved places yet' : 'No places found just yet'}</h3><p>{showingSaved ? 'Tap the heart on any home to keep it here.' : 'Try another neighborhood or search term.'}</p><button className="text-button" onClick={() => { setQuery(''); setLocation(''); setActiveCategory('All homes'); if (showingSaved) navigate('/#discover') }}>Explore all places <ArrowRight size={15} /></button></div>}
+        <div className="center-action"><button className="button button-outline" onClick={() => { setQuery(''); setLocation(''); setActiveCategory('All homes'); if (showingSaved) navigate('/#discover') }}>{showingSaved ? 'Browse all properties' : 'View all properties'} <ArrowRight size={16} /></button></div>
       </section>
 
       <section className="stay-banner" id="stays">
@@ -110,7 +146,7 @@ function HomePage() {
         </div>
       </section>
 
-      <section className="newsletter"><div className="newsletter-inner wrap"><div><p className="eyebrow">Notes from the neighborhood</p><h2>A good thing, <em>now and then.</em></h2><p>New listings, favorite local spots, and a little inspiration for wherever you’re headed.</p></div><form className="newsletter-form" onSubmit={(event) => { event.preventDefault(); window.alert('Thanks for joining us. This demo form is not connected to a mailing list yet.') }}><label className="sr-only" htmlFor="email">Your email address</label><input id="email" type="email" placeholder="Your email address" required /><button type="submit" aria-label="Subscribe"><ArrowRight /></button></form></div></section>
+      <Newsletter />
     </main>
     <Footer />
   </>
@@ -119,12 +155,13 @@ function HomePage() {
 function PropertyDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { savedIds, toggleSaved } = useContext(SavedPropertiesContext)
   const property = properties.find((item) => item.id === id)
   if (!property) return <main className="not-found wrap"><p className="eyebrow">A little off the map</p><h1>We can’t find that place.</h1><Link className="button button-dark" to="/">Back to homes <ArrowLeft size={16} /></Link></main>
   return <>
     <main className="detail-page wrap">
       <button className="back-link" onClick={() => navigate(-1)}><ArrowLeft size={16} /> Back to places</button>
-      <div className="detail-heading"><div><p className="eyebrow">{property.category} <span>·</span> {property.location}</p><h1>{property.title}</h1></div><div className="detail-price"><strong>{property.price}</strong><span>{property.priceNote}</span></div></div>
+      <div className="detail-heading"><div><p className="eyebrow">{property.category} <span>·</span> {property.location}</p><h1>{property.title}</h1></div><div className="detail-heading-actions"><div className="detail-price"><strong>{property.price}</strong><span>{property.priceNote}</span></div><button className={`detail-save ${savedIds.includes(property.id) ? 'is-saved' : ''}`} onClick={() => toggleSaved(property.id)} aria-pressed={savedIds.includes(property.id)}><Heart size={16} fill={savedIds.includes(property.id) ? 'currentColor' : 'none'} /> {savedIds.includes(property.id) ? 'Saved' : 'Save place'}</button></div></div>
       <div className="detail-gallery"><img src={property.gallery[0]} alt={`${property.title}, main view`} /><div>{property.gallery.slice(1).map((image, index) => <img key={image} src={image} alt={`${property.title}, view ${index + 2}`} />)}</div></div>
       <div className="detail-layout"><section className="detail-main"><div className="detail-stats">{property.beds && <span><BedDouble /> {property.beds} bedrooms</span>}{property.baths && <span>{property.baths} bathrooms</span>}<span><Ruler /> {property.area}</span><span><MapPin /> {property.location}</span></div><h2>A place to make your own.</h2><p className="detail-description">{property.description}</p><h3>What makes it special</h3><div className="feature-grid">{property.features.map((feature) => <span key={feature}><Check size={16} /> {feature}</span>)}</div><div className="detail-note"><ShieldCheck /><p><strong>A little more peace of mind.</strong><br />Every listing is personally reviewed by our local team.</p></div></section>
         <aside className="contact-card"><p className="eyebrow">Interested in this place?</p><h3>Let’s make it<br /><em>happen.</em></h3><p>Ask us a question, book a viewing, or simply tell us what you’re looking for.</p><a className="button button-dark full-button" href={`mailto:hello@nativestudio.example?subject=${encodeURIComponent(`I'm interested in ${property.title}`)}`}>Enquire about this place <ArrowUpRight size={16} /></a><span className="contact-phone">Or call us <a href="tel:+13105550142">(310) 555-0142</a></span></aside>
@@ -139,6 +176,21 @@ function Footer() {
   return <footer className="site-footer"><div className="footer-main wrap"><div className="footer-brand-block"><Link className="brand footer-brand" to="/"><span className="brand-mark">n.</span><span>Native<span className="brand-light"> Studio</span></span></Link><p>Good homes. Good people.<br />A little more feeling.</p></div><div className="footer-column"><span>Explore</span><Link to="/#discover">Homes for sale</Link><Link to="/#discover">Homes for rent</Link><Link to="/#stays">Short stays</Link><Link to="/#discover">Land & lots</Link></div><div className="footer-column"><span>Say hello</span><a href="mailto:hello@nativestudio.example">hello@nativestudio.example</a><a href="tel:+13105550142">(310) 555-0142</a><p>Los Angeles, California</p></div><div className="footer-motto">Find a place<br />to <em>belong.</em><ArrowUpRight /></div></div><div className="footer-bottom wrap"><span>© 2025 Native Studio. Real estate, with feeling.</span><span>Made for finding your place.</span></div></footer>
 }
 
+function Newsletter() {
+  const [submitted, setSubmitted] = useState(false)
+  return <section className="newsletter"><div className="newsletter-inner wrap"><div><p className="eyebrow">Notes from the neighborhood</p><h2>A good thing, <em>now and then.</em></h2><p>New listings, favorite local spots, and a little inspiration for wherever you’re headed.</p></div>{submitted ? <p className="newsletter-success" role="status"><Check size={18} /> Thanks for signing up. This demo form is ready to connect to your mailing list.</p> : <form className="newsletter-form" onSubmit={(event) => { event.preventDefault(); setSubmitted(true) }}><label className="sr-only" htmlFor="email">Your email address</label><input id="email" type="email" placeholder="Your email address" required /><button type="submit" aria-label="Subscribe"><ArrowRight /></button></form>}</div></section>
+}
+
 export default function App() {
-  return <><Header /><Routes><Route path="/" element={<HomePage />} /><Route path="/property/:id" element={<PropertyDetail />} /><Route path="*" element={<HomePage />} /></Routes></>
+  const [savedIds, setSavedIds] = useState<string[]>(readSavedProperties)
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('native-studio-saved-properties', JSON.stringify(savedIds))
+    } catch {
+      // Saving is optional when browser storage is unavailable.
+    }
+  }, [savedIds])
+  const toggleSaved = (id: string) => setSavedIds((current) => current.includes(id) ? current.filter((savedId) => savedId !== id) : [...current, id])
+
+  return <SavedPropertiesContext.Provider value={{ savedIds, toggleSaved }}><ScrollToHash /><Header /><Routes><Route path="/" element={<HomePage />} /><Route path="/property/:id" element={<PropertyDetail />} /><Route path="*" element={<HomePage />} /></Routes></SavedPropertiesContext.Provider>
 }
